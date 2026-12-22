@@ -272,64 +272,6 @@
     transform-origin: center center;
     transition: transform 0.28s ease;
   }
-  /* Strictly guard CSS rotation to portrait viewports so natural landscape is NEVER double-rotated */
-  @media (orientation: portrait) {
-    body.fake-landscape .rot-root {
-      inset: auto;
-      top: 50%;
-      left: 50%;
-      width: 100vh;
-      width: 100dvh;
-      height: 100vw;
-      transform: translate(-50%, -50%) rotate(90deg);
-    }
-    body.fake-landscape.flip-land .rot-root {
-      transform: translate(-50%, -50%) rotate(-90deg);
-    }
-    body.fake-landscape .stage-wrap,
-    body.fake-landscape video {
-      width: 100%;
-      height: 100%;
-      max-width: 100%;
-      max-height: 100%;
-    }
-    body.fake-landscape .land-controls {
-      position: absolute;
-      left: max(14px, env(safe-area-inset-top));
-      top: max(12px, env(safe-area-inset-right));
-      transform: none;
-      gap: 8px;
-    }
-    body.fake-landscape .rotate-btn,
-    body.fake-landscape .flip-btn {
-      padding: 6px 12px;
-      background: rgba(8, 18, 40, 0.56);
-      border-color: rgba(210, 228, 255, 0.30);
-      box-shadow: none;
-    }
-    body.fake-landscape .flip-btn {
-      display: inline-flex;
-    }
-    body.fake-landscape .sound-btn {
-      position: absolute;
-      top: max(12px, env(safe-area-inset-right));
-      right: max(14px, env(safe-area-inset-bottom));
-    }
-    body.fake-landscape .hint {
-      position: absolute;
-      right: max(14px, env(safe-area-inset-bottom));
-      bottom: max(10px, env(safe-area-inset-left));
-    }
-    body.fake-landscape .status-err {
-      position: absolute;
-      left: max(14px, env(safe-area-inset-top));
-      bottom: max(10px, env(safe-area-inset-left));
-    }
-    body.fake-landscape .fade-mask,
-    body.fake-landscape .replay-wrap {
-      position: absolute;
-    }
-  }
   .stage-wrap {
     position: absolute;
     inset: 0;
@@ -341,7 +283,7 @@
     left: 50%;
     top: calc(50% + min(50dvh, 28.125vw) + 18px);
     transform: translateX(-50%);
-    z-index: 22;
+    z-index: 9999;
     display: inline-flex;
     align-items: center;
     gap: 8px;
@@ -384,9 +326,79 @@
     stroke-linecap: round;
     stroke-linejoin: round;
   }
+  /* Hide enter button ONLY in natural landscape when NOT in active fullscreen/landscape mode */
   @media (orientation: landscape) {
-    .land-controls {
-      display: none !important;
+    body:not(.in-landscape-mode) .land-controls {
+      display: none;
+    }
+  }
+  /* ALWAYS show exit button cleanly in top-left corner during active fullscreen/landscape mode */
+  body.in-landscape-mode .land-controls {
+    display: inline-flex !important;
+    position: fixed;
+    left: max(14px, env(safe-area-inset-left));
+    top: max(12px, env(safe-area-inset-top));
+    transform: none;
+    z-index: 9999;
+    gap: 8px;
+  }
+  body.in-landscape-mode .rotate-btn,
+  body.in-landscape-mode .flip-btn {
+    padding: 6px 12px;
+    background: rgba(8, 18, 40, 0.62);
+    border-color: rgba(210, 228, 255, 0.34);
+    box-shadow: none;
+  }
+  /* Strictly guard CSS 90deg rotation to portrait viewports so natural landscape is NEVER double-rotated */
+  @media (orientation: portrait) {
+    body.fake-landscape .rot-root {
+      inset: auto;
+      top: 50%;
+      left: 50%;
+      width: 100vh;
+      width: 100dvh;
+      height: 100vw;
+      transform: translate(-50%, -50%) rotate(90deg);
+    }
+    body.fake-landscape.flip-land .rot-root {
+      transform: translate(-50%, -50%) rotate(-90deg);
+    }
+    body.fake-landscape .stage-wrap,
+    body.fake-landscape video {
+      width: 100%;
+      height: 100%;
+      max-width: 100%;
+      max-height: 100%;
+    }
+    body.fake-landscape .land-controls {
+      position: absolute;
+      left: max(14px, env(safe-area-inset-top));
+      top: max(12px, env(safe-area-inset-right));
+      transform: none;
+      display: inline-flex !important;
+      z-index: 9999;
+    }
+    body.fake-landscape .flip-btn {
+      display: inline-flex !important;
+    }
+    body.fake-landscape .sound-btn {
+      position: absolute;
+      top: max(12px, env(safe-area-inset-right));
+      right: max(14px, env(safe-area-inset-bottom));
+    }
+    body.fake-landscape .hint {
+      position: absolute;
+      right: max(14px, env(safe-area-inset-bottom));
+      bottom: max(10px, env(safe-area-inset-left));
+    }
+    body.fake-landscape .status-err {
+      position: absolute;
+      left: max(14px, env(safe-area-inset-top));
+      bottom: max(10px, env(safe-area-inset-left));
+    }
+    body.fake-landscape .fade-mask,
+    body.fake-landscape .replay-wrap {
+      position: absolute;
     }
   }
 </style>
@@ -644,6 +656,8 @@
 
 
   const isNaturalLandscape = () => window.innerWidth > window.innerHeight;
+  const isFullscreenActive = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+  let inLandscapeMode = false;
   let isFakeLandscape = false;
   let flipDir = false; // false => +90deg, true => -90deg
   try {
@@ -652,30 +666,35 @@
 
   const applyRotateClasses = () => {
     if (isNaturalLandscape()) {
+      // Never double-rotate when viewport is already naturally landscape
       isFakeLandscape = false;
       document.body.classList.remove('fake-landscape', 'flip-land');
     } else {
       document.body.classList.toggle('fake-landscape', isFakeLandscape);
       document.body.classList.toggle('flip-land', isFakeLandscape && flipDir);
     }
-    iconEnterLand.style.display = isFakeLandscape ? 'none' : 'block';
-    iconExitLand.style.display = isFakeLandscape ? 'block' : 'none';
-    rotateLabel.textContent = isFakeLandscape ? '退出横屏' : '横屏观看';
-    rotateBtn.setAttribute('aria-label', isFakeLandscape ? '退出横屏' : '横屏观看');
+    // Keep Exit button ALWAYS visible whenever in native fullscreen OR CSS 90deg landscape
+    const showExit = inLandscapeMode || isFakeLandscape || isFullscreenActive();
+    document.body.classList.toggle('in-landscape-mode', showExit);
+    iconEnterLand.style.display = showExit ? 'none' : 'block';
+    iconExitLand.style.display = showExit ? 'block' : 'none';
+    rotateLabel.textContent = showExit ? '退出横屏' : '横屏观看';
+    rotateBtn.setAttribute('aria-label', showExit ? '退出横屏' : '横屏观看');
   };
 
   const enterFakeLandscape = () => {
+    inLandscapeMode = true;
     if (isNaturalLandscape()) {
-      applyRotateClasses();
-      return;
+      isFakeLandscape = false;
+    } else {
+      isFakeLandscape = true;
     }
-    isFakeLandscape = true;
     applyRotateClasses();
   };
 
   const exitLandscape = () => {
+    inLandscapeMode = false;
     isFakeLandscape = false;
-    applyRotateClasses();
     try {
       if (screen.orientation && screen.orientation.unlock) {
         screen.orientation.unlock();
@@ -685,15 +704,19 @@
       if (document.fullscreenElement && document.exitFullscreen) {
         const ep = document.exitFullscreen();
         if (ep && typeof ep.catch === 'function') ep.catch(() => {});
+      } else if (document.webkitFullscreenElement && document.webkitExitFullscreen) {
+        document.webkitExitFullscreen();
       }
     } catch (_) {}
+    document.body.classList.remove('fake-landscape', 'flip-land', 'in-landscape-mode');
+    applyRotateClasses();
   };
 
   rotateBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     // Same gesture callback: seamlessly unlock/play both audio and video
     if (!songEnded) {
-      if (!isFakeLandscape) {
+      if (!(inLandscapeMode || isFakeLandscape || isFullscreenActive())) {
         userMuted = false;
         tryPlayAudio();
       } else if (!userMuted && (bgm.paused || bgm.muted)) {
@@ -702,19 +725,16 @@
       playVideo();
     }
 
-    if (isFakeLandscape) {
+    if (inLandscapeMode || isFakeLandscape || isFullscreenActive()) {
       exitLandscape();
       return;
     }
 
-    if (isNaturalLandscape()) {
-      applyRotateClasses();
-      return;
-    }
-
-    // Prefer native fullscreen + orientation.lock('landscape'), fall back cleanly to CSS 90deg rotation
+    // Enter landscape mode immediately so Exit button stays visible across native fullscreen & fallback
+    inLandscapeMode = true;
     const el = document.documentElement;
     if (el.requestFullscreen && screen.orientation && screen.orientation.lock) {
+      applyRotateClasses();
       Promise.resolve()
         .then(() => el.requestFullscreen())
         .then(() => screen.orientation.lock('landscape'))
@@ -722,10 +742,10 @@
           setTimeout(() => {
             if (isNaturalLandscape()) {
               isFakeLandscape = false;
-              applyRotateClasses();
             } else {
-              enterFakeLandscape();
+              isFakeLandscape = true;
             }
+            applyRotateClasses();
           }, 120);
         })
         .catch(() => {
@@ -752,8 +772,18 @@
     }
     applyRotateClasses();
   };
+  const onFullscreenChange = () => {
+    if (!isFullscreenActive() && !isFakeLandscape) {
+      inLandscapeMode = false;
+    } else if (isFullscreenActive()) {
+      inLandscapeMode = true;
+    }
+    applyRotateClasses();
+  };
   window.addEventListener('resize', onOrientationChange, { passive: true });
   window.addEventListener('orientationchange', onOrientationChange, { passive: true });
+  document.addEventListener('fullscreenchange', onFullscreenChange);
+  document.addEventListener('webkitfullscreenchange', onFullscreenChange);
   if (window.matchMedia) {
     const mq = window.matchMedia('(orientation: landscape)');
     if (mq.addEventListener) mq.addEventListener('change', onOrientationChange);
