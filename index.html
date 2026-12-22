@@ -260,10 +260,121 @@
   .status-err.show {
     display: inline-flex;
   }
+
+  .rot-root {
+    position: fixed;
+    inset: 0;
+    z-index: 2;
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    transform-origin: center center;
+    transition: transform 0.28s ease;
+  }
+  body.fake-landscape .rot-root {
+    inset: auto;
+    top: 50%;
+    left: 50%;
+    width: 100vh;
+    width: 100dvh;
+    height: 100vw;
+    transform: translate(-50%, -50%) rotate(90deg);
+  }
+  .stage-wrap {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  body.fake-landscape .stage-wrap,
+  body.fake-landscape video {
+    width: 100%;
+    height: 100%;
+    max-width: 100%;
+    max-height: 100%;
+  }
+  .rotate-btn {
+    position: fixed;
+    left: 50%;
+    top: calc(50% + min(50dvh, 28.125vw) + 18px);
+    transform: translateX(-50%);
+    z-index: 22;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 15px;
+    border-radius: 999px;
+    border: 1px solid rgba(210, 228, 255, 0.34);
+    background: rgba(10, 22, 48, 0.56);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    color: rgba(242, 247, 255, 0.94);
+    font: 400 12px -apple-system, BlinkMacSystemFont, "PingFang SC", "Songti SC", sans-serif;
+    letter-spacing: 0.05em;
+    cursor: pointer;
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.25);
+    transition: background 0.22s ease, transform 0.15s ease, opacity 0.22s ease;
+    white-space: nowrap;
+  }
+  .rotate-btn:active {
+    transform: translateX(-50%) scale(0.95);
+  }
+  .rotate-btn svg {
+    width: 14px;
+    height: 14px;
+    display: block;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  /* Hide landscape button automatically when device is already landscape */
+  @media (orientation: landscape) {
+    body:not(.fake-landscape) .rotate-btn {
+      display: none;
+    }
+  }
+  /* Inside rotated landscape mode, place exit button cleanly in top-left corner */
+  body.fake-landscape .rotate-btn {
+    position: absolute;
+    left: max(14px, env(safe-area-inset-top));
+    top: max(12px, env(safe-area-inset-right));
+    transform: none;
+    padding: 6px 12px;
+    background: rgba(8, 18, 40, 0.50);
+    border-color: rgba(210, 228, 255, 0.30);
+    box-shadow: none;
+  }
+  body.fake-landscape .rotate-btn:active {
+    transform: scale(0.95);
+  }
+  /* Keep corner controls anchored inside rotated container when in fake-landscape */
+  body.fake-landscape .sound-btn {
+    position: absolute;
+    top: max(12px, env(safe-area-inset-right));
+    right: max(14px, env(safe-area-inset-bottom));
+  }
+  body.fake-landscape .hint {
+    position: absolute;
+    right: max(14px, env(safe-area-inset-bottom));
+    bottom: max(10px, env(safe-area-inset-left));
+  }
+  body.fake-landscape .status-err {
+    position: absolute;
+    left: max(14px, env(safe-area-inset-top));
+    bottom: max(10px, env(safe-area-inset-left));
+  }
+  body.fake-landscape .fade-mask,
+  body.fake-landscape .replay-wrap {
+    position: absolute;
+  }
+
 </style>
 </head>
 <body>
 <div class="sky-stars"></div>
+<div id="rotRoot" class="rot-root">
 <div class="stage-wrap">
   <video
     id="v"
@@ -299,7 +410,23 @@
   <button id="replayBtn" class="replay-btn" type="button">重 播</button>
 </div>
 <div class="hint" id="hint">轻点任意处出声</div>
+
+<button id="rotateBtn" class="rotate-btn" type="button" aria-label="横屏观看">
+  <svg id="iconEnterLand" viewBox="0 0 24 24">
+    <rect x="2" y="6" width="14" height="12" rx="2"></rect>
+    <path d="M19 4l3 3-3 3"></path>
+    <path d="M22 7h-3"></path>
+  </svg>
+  <svg id="iconExitLand" viewBox="0 0 24 24" style="display:none;">
+    <path d="M9 3H5a2 2 0 0 0-2 2v4"></path>
+    <path d="M15 3h4a2 2 0 0 1 2 2v4"></path>
+    <path d="M9 21H5a2 2 0 0 1-2-2v-4"></path>
+    <path d="M15 21h4a2 2 0 0 0 2-2v-4"></path>
+  </svg>
+  <span id="rotateLabel">横屏观看</span>
+</button>
 <button id="statusErr" class="status-err" type="button">视频加载异常，点此重试</button>
+</div>
 <script>
 (() => {
   const v = document.getElementById('v');
@@ -313,6 +440,10 @@
   const replayBtn = document.getElementById('replayBtn');
   const hint = document.getElementById('hint');
   const statusErr = document.getElementById('statusErr');
+  const rotateBtn = document.getElementById('rotateBtn');
+  const rotateLabel = document.getElementById('rotateLabel');
+  const iconEnterLand = document.getElementById('iconEnterLand');
+  const iconExitLand = document.getElementById('iconExitLand');
 
   // Enforce muted inline playback properties for iOS Safari / WeChat X5
   v.muted = true;
@@ -373,7 +504,7 @@
   // Ensure ANY user gesture starts the video if paused AND attempts audio
   const onUserGesture = (e) => {
     if (songEnded) return;
-    if (e && (e.target === btn || btn.contains(e.target) || e.target === replayBtn || e.target === statusErr)) return;
+    if (e && (e.target === btn || btn.contains(e.target) || e.target === replayBtn || e.target === statusErr || e.target === rotateBtn || rotateBtn.contains(e.target))) return;
     if (v.paused) playVideo();
     if (!userMuted && (bgm.paused || bgm.muted)) tryPlayAudio();
   };
@@ -481,6 +612,43 @@
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && !songEnded && v.paused) playVideo();
   });
+
+
+  let isFakeLandscape = false;
+  const syncRotateBtn = () => {
+    iconEnterLand.style.display = isFakeLandscape ? 'none' : 'block';
+    iconExitLand.style.display = isFakeLandscape ? 'block' : 'none';
+    rotateLabel.textContent = isFakeLandscape ? '退出横屏' : '横屏观看';
+    rotateBtn.setAttribute('aria-label', isFakeLandscape ? '退出横屏' : '横屏观看');
+  };
+  rotateBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    isFakeLandscape = !isFakeLandscape;
+    document.body.classList.toggle('fake-landscape', isFakeLandscape);
+    syncRotateBtn();
+    // Safe optional fullscreen attempt with silent fallback to CSS 90deg rotation
+    try {
+      const el = document.documentElement;
+      if (isFakeLandscape && el.requestFullscreen) {
+        const fp = el.requestFullscreen();
+        if (fp && typeof fp.catch === 'function') fp.catch(() => {});
+      } else if (!isFakeLandscape && document.fullscreenElement && document.exitFullscreen) {
+        const ep = document.exitFullscreen();
+        if (ep && typeof ep.catch === 'function') ep.catch(() => {});
+      }
+    } catch (_) {}
+    // Same user gesture: seamlessly unlock/play both video and 《有点甜》
+    if (!songEnded) {
+      if (isFakeLandscape) {
+        userMuted = false;
+        tryPlayAudio();
+      } else if (!userMuted && (bgm.paused || bgm.muted)) {
+        tryPlayAudio();
+      }
+      playVideo();
+    }
+  });
+  syncRotateBtn();
 
   syncBtn();
   kickBoth();
